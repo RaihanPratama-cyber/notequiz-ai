@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NoteQuiz AI: turn notes into a summary and a quiz</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fb;color:#17203a}
+main{max-width:860px;margin:auto;padding:24px}h1{margin-bottom:4px}.sub{color:#556}
+textarea{width:100%;height:180px;padding:12px;border:1px solid #bbc;border-radius:10px;box-sizing:border-box}
+button{background:#3157d5;color:#fff;border:0;padding:11px 18px;border-radius:9px;font-weight:700;cursor:pointer;margin:10px 8px 10px 0}
+button.alt{background:#fff;color:#3157d5;border:1px solid #3157d5}
+section{background:#fff;border-radius:12px;padding:16px 20px;margin:14px 0;box-shadow:0 1px 5px #0002}
+.chip{display:inline-block;background:#e3eaff;border-radius:20px;padding:4px 11px;margin:3px}
+.choice{display:block;width:100%;text-align:left;background:#eef1fa;color:#17203a;margin:5px 0}
+.choice.right{background:#c9f2d4}.choice.wrong{background:#ffd3d3}
+</style></head><body><main>
+<h1>NoteQuiz AI</h1>
+<p class="sub">Paste your class notes. Get an instant summary, key terms, and a practice quiz.
+Everything runs privately in your browser, with no account and no API key.</p>
+<textarea id="notes" placeholder="Paste at least a paragraph of notes here..."></textarea><br>
+<button id="go">Summarize and make my quiz</button>
+<button class="alt" id="sample">Try sample notes</button>
+<div id="out"></div>
+</main>
+<script src="nlp.js"></script>
+<script>
+const SAMPLE = `Photosynthesis is the process by which green plants convert sunlight, water, and carbon dioxide into glucose and oxygen. Chlorophyll in the leaves absorbs sunlight, and this light energy drives the chemical reactions of photosynthesis. The light-dependent reactions split water molecules and release oxygen into the atmosphere. The Calvin cycle then uses the captured energy to build glucose from carbon dioxide. Photosynthesis matters because nearly all life on Earth depends on the oxygen and food that photosynthesis produces. Farmers increase crop yield by giving plants enough light, water, and carbon dioxide for efficient photosynthesis.`;
+const $ = id => document.getElementById(id);
+$('sample').onclick = () => { $('notes').value = SAMPLE; run(); };
+$('go').onclick = run;
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function run(){
+  const text = $('notes').value.trim();
+  if (text.length < 120) { $('out').innerHTML = '<section>Please paste a longer paragraph (at least about 120 characters) so the AI has enough to work with.</section>'; return; }
+  const sum = NoteQuizNLP.summarize(text, 3);
+  const keys = NoteQuizNLP.keywords(text, 8);
+  const quiz = NoteQuizNLP.quiz(text, 5);
+  let html = '<section><h2>Summary</h2><ul>' + sum.map(s=>'<li>'+esc(s)+'</li>').join('') + '</ul></section>';
+  html += '<section><h2>Key terms</h2>' + keys.map(k=>'<span class="chip">'+esc(k.word)+' ('+k.n+')</span>').join('') + '</section>';
+  html += '<section><h2>Practice quiz</h2><p id="score">Fill in each blank.</p>';
+  quiz.forEach((q,i)=>{
+    html += '<p><strong>Q'+(i+1)+'.</strong> '+esc(q.question)+'</p>';
+    q.choices.forEach(c=>{ html += '<button class="choice" data-q="'+i+'" data-a="'+esc(q.answer)+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'; });
+  });
+  html += '</section>';
+  $('out').innerHTML = html;
+  let answered = new Set(), correct = 0;
+  document.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+    const q = b.dataset.q; if (answered.has(q)) return; answered.add(q);
+    const ok = b.dataset.c === b.dataset.a; if (ok) correct++;
+    b.classList.add(ok ? 'right' : 'wrong');
+    if (!ok) document.querySelectorAll('[data-q="'+q+'"]').forEach(o=>{ if(o.dataset.c===o.dataset.a) o.classList.add('right'); });
+    $('score').textContent = 'Score: ' + correct + ' / ' + answered.size + ' answered' +
+      (answered.size === quiz.length ? ' (quiz complete)' : '');
+  });
+}
+</script></body></html>
